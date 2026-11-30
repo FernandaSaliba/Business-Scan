@@ -1,13 +1,18 @@
 package com.rodertech.businessscan.screens
 
+import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -33,8 +38,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import com.rodertech.businessscan.util.OcrHelper
-import androidx.compose.foundation.BorderStroke
 
 private val darkBg = Color(0xFF0F172A)
 private val cardBg = Color(0xFF1E293B)
@@ -74,30 +79,80 @@ fun OcrScreen(
         }
     }
 
+    // Função blindada para abrir a câmera sem nunca derrubar o app
+    val launchCameraSafely = {
+        try {
+            cameraLauncher.launch(null)
+        } catch (_: SecurityException) {
+            Toast.makeText(
+                context,
+                "Acesso à câmera bloqueado pelas configurações ou controle parental do aparelho.",
+                Toast.LENGTH_LONG
+            ).show()
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(
+                context,
+                "Nenhum aplicativo de câmera disponível neste dispositivo.",
+                Toast.LENGTH_LONG
+            ).show()
+        } catch (e: Exception) {
+            Toast.makeText(
+                context,
+                "Não foi possível abrir a câmera: ${e.localizedMessage}",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        if (isGranted) {
+            launchCameraSafely()
+        } else {
+            Toast.makeText(
+                context,
+                "Permissão da câmera necessária para tirar foto do documento.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
     val galleryLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
         uri?.let {
-            val bitmap = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                val source = ImageDecoder.createSource(context.contentResolver, it)
-                ImageDecoder.decodeBitmap(source)
-            } else {
-                @Suppress("DEPRECATION")
-                MediaStore.Images.Media.getBitmap(context.contentResolver, it)
-            }
-            capturedBitmap = bitmap
-            isLoading = true
-            ocrHelper.processarImagem(
-                bitmap = bitmap,
-                onSuccess = { text ->
-                    extractedText = text.ifBlank { "Nenhum texto identificado na imagem." }
-                    isLoading = false
-                },
-                onError = { exception ->
-                    extractedText = "Erro ao processar OCR: ${exception.localizedMessage}"
-                    isLoading = false
+            try {
+                val bitmap = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    val source = ImageDecoder.createSource(context.contentResolver, it)
+                    ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                        val maxDim = 2048
+                        if (info.size.width > maxDim || info.size.height > maxDim) {
+                            val ratio = maxOf(info.size.width / maxDim, info.size.height / maxDim)
+                            decoder.setTargetSampleSize(ratio.coerceAtLeast(1))
+                        }
+                    }
+                } else {
+                    @Suppress("DEPRECATION")
+                    MediaStore.Images.Media.getBitmap(context.contentResolver, it)
                 }
-            )
+                capturedBitmap = bitmap
+                isLoading = true
+                ocrHelper.processarImagem(
+                    bitmap = bitmap,
+                    onSuccess = { text ->
+                        extractedText = text.ifBlank { "Nenhum texto identificado na imagem." }
+                        isLoading = false
+                    },
+                    onError = { exception ->
+                        extractedText = "Erro ao processar OCR: ${exception.localizedMessage}"
+                        isLoading = false
+                    }
+                )
+            } catch (e: Exception) {
+                extractedText = "Erro ao abrir imagem: ${e.localizedMessage}"
+            }
         }
     }
 
@@ -165,7 +220,18 @@ fun OcrScreen(
                 val camScale by animateFloatAsState(targetValue = if (isCamPressed) 0.96f else 1f, label = "camScale")
 
                 Button(
-                    onClick = { cameraLauncher.launch(null) },
+                    onClick = {
+                        val hasPermission = ContextCompat.checkSelfPermission(
+                            context,
+                            Manifest.permission.CAMERA
+                        ) == PackageManager.PERMISSION_GRANTED
+
+                        if (hasPermission) {
+                            launchCameraSafely()
+                        } else {
+                            permissionLauncher.launch(Manifest.permission.CAMERA)
+                        }
+                    },
                     modifier = Modifier
                         .weight(1f)
                         .height(50.dp)

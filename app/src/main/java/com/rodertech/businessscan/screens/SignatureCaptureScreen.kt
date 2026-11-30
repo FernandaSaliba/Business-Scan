@@ -33,7 +33,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.core.graphics.createBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -41,6 +40,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.graphics.createBitmap
+import androidx.exifinterface.media.ExifInterface
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -53,7 +54,8 @@ fun SignatureCaptureScreen(
     var documentUri by rememberSaveable { mutableStateOf<Uri?>(null) }
 
     // Controle do desenho da assinatura e tamanho real do Canvas em pixels
-    val path = remember { mutableStateOf(Path()) }
+    val path = remember { Path() }
+    var pathVersion by remember { mutableIntStateOf(0) }
     var isSignatureDrawn by remember { mutableStateOf(false) }
     var canvasSize by remember { mutableStateOf(IntSize(600, 300)) }
 
@@ -148,7 +150,8 @@ fun SignatureCaptureScreen(
                         // Botão para limpar a assinatura
                         IconButton(
                             onClick = {
-                                path.value = Path()
+                                path.reset()
+                                pathVersion++
                                 isSignatureDrawn = false
                             }
                         ) {
@@ -187,20 +190,22 @@ fun SignatureCaptureScreen(
                                 .pointerInput(Unit) {
                                     detectDragGestures(
                                         onDragStart = { offset ->
-                                            path.value.moveTo(offset.x, offset.y)
+                                            path.moveTo(offset.x, offset.y)
+                                            pathVersion++
                                         },
                                         onDrag = { change, _ ->
                                             change.consume()
-                                            path.value.lineTo(change.position.x, change.position.y)
-                                            // Força a recomposição do Canvas para desenhar o traço em tempo real
-                                            path.value = Path().apply { addPath(path.value) }
+                                            path.lineTo(change.position.x, change.position.y)
+                                            pathVersion++
                                             isSignatureDrawn = true
                                         }
                                     )
                                 }
                         ) {
+                            @Suppress("UNUSED_EXPRESSION")
+                            pathVersion
                             drawPath(
-                                path = path.value,
+                                path = path,
                                 color = Color.Black,
                                 style = Stroke(width = 6f)
                             )
@@ -266,14 +271,12 @@ fun SignatureCaptureScreen(
                             }
 
                             try {
-                                // 1. Converte o desenho (Path do Canvas) usando o tamanho real do quadro na tela
                                 val signatureBitmap = generateBitmapFromPath(
-                                    path = path.value,
+                                    path = path,
                                     width = canvasSize.width,
                                     height = canvasSize.height
                                 )
 
-                                // 2. Abre o documento selecionado com limite seguro de memória para câmeras Samsung
                                 val docBitmap = decodeSampledBitmapFromUri(context, currentUri)
 
                                 if (docBitmap != null) {
@@ -303,7 +306,7 @@ fun SignatureCaptureScreen(
     }
 }
 
-// Carrega imagens grandes da galeria sem estourar a memória RAM
+// Carrega imagens grandes da galeria sem estourar a memória RAM e respeitando a orientação EXIF
 private fun decodeSampledBitmapFromUri(
     context: android.content.Context,
     uri: Uri
@@ -324,8 +327,30 @@ private fun decodeSampledBitmapFromUri(
     }
 
     val finalOptions = BitmapFactory.Options().apply { this.inSampleSize = inSampleSize }
-    return context.contentResolver.openInputStream(uri)?.use {
+    val rawBitmap = context.contentResolver.openInputStream(uri)?.use {
         BitmapFactory.decodeStream(it, null, finalOptions)
+    } ?: return null
+
+    val orientation = context.contentResolver.openInputStream(uri)?.use {
+        ExifInterface(it).getAttributeInt(
+            ExifInterface.TAG_ORIENTATION,
+            ExifInterface.ORIENTATION_NORMAL
+        )
+    } ?: ExifInterface.ORIENTATION_NORMAL
+
+    val matrix = android.graphics.Matrix()
+    when (orientation) {
+        ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+        ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+        ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+        ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.preScale(-1f, 1f)
+        ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.preScale(1f, -1f)
+    }
+
+    return if (!matrix.isIdentity) {
+        Bitmap.createBitmap(rawBitmap, 0, 0, rawBitmap.width, rawBitmap.height, matrix, true)
+    } else {
+        rawBitmap
     }
 }
 
@@ -350,13 +375,12 @@ private fun generateBitmapFromPath(
         strokeJoin = Paint.Join.ROUND
     }
 
-    // Calcula os limites reais do traço desenhado
+    val androidPath = path.asAndroidPath()
     val bounds = android.graphics.RectF()
-    path.asAndroidPath().computeBounds(bounds, true)
+    androidPath.computeBounds(bounds, true)
 
-    canvas.drawPath(path.asAndroidPath(), paint)
+    canvas.drawPath(androidPath, paint)
 
-    // Se o desenho for válido, faz um recorte justo com margem de segurança (padding)
     if (!bounds.isEmpty && bounds.width() > 0 && bounds.height() > 0) {
         val padding = 20f
         val left = (bounds.left - padding).coerceAtLeast(0f).toInt()

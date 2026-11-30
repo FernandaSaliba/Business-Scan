@@ -12,11 +12,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
-import androidx.compose.ui.layout.ContentScale
 
 @Composable
 fun SignaturePlacementScreen(
@@ -24,11 +24,21 @@ fun SignaturePlacementScreen(
     signatureBitmap: Bitmap,
     onConfirmPosition: (offsetX: Float, offsetY: Float, displayedWidth: Float, displayedHeight: Float) -> Unit
 ) {
-    var offsetX by remember { mutableFloatStateOf(100f) }
-    var offsetY by remember { mutableFloatStateOf(100f) }
-
     var displayedWidth by remember { mutableFloatStateOf(1f) }
     var displayedHeight by remember { mutableFloatStateOf(1f) }
+    var imageOffsetX by remember { mutableFloatStateOf(0f) }
+    var imageOffsetY by remember { mutableFloatStateOf(0f) }
+
+    var offsetX by remember { mutableFloatStateOf(100f) }
+    var offsetY by remember { mutableFloatStateOf(100f) }
+    var initializedPosition by remember { mutableStateOf(false) }
+
+    val sigWidthPx = 220.dp
+    val sigAspectRatio = remember(signatureBitmap) {
+        val w = signatureBitmap.width.coerceAtLeast(1).toFloat()
+        val h = signatureBitmap.height.coerceAtLeast(1).toFloat()
+        (w / h).coerceIn(0.5f, 4f)
+    }
 
     Box(
         modifier = Modifier
@@ -36,7 +46,7 @@ fun SignaturePlacementScreen(
             .background(Color.DarkGray),
         contentAlignment = Alignment.Center
     ) {
-        // 1. Exibe o documento escaneado ao fundo com cálculo correto das dimensões visíveis
+        // 1. Exibe o documento escaneado ao fundo com cálculo correto das dimensões e posição visíveis
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -44,8 +54,8 @@ fun SignaturePlacementScreen(
                     val containerW = containerSize.width.toFloat()
                     val containerH = containerSize.height.toFloat()
 
-                    val bitmapW = documentBitmap.width.toFloat()
-                    val bitmapH = documentBitmap.height.toFloat()
+                    val bitmapW = documentBitmap.width.coerceAtLeast(1).toFloat()
+                    val bitmapH = documentBitmap.height.coerceAtLeast(1).toFloat()
 
                     val containerRatio = containerW / containerH
                     val bitmapRatio = bitmapW / bitmapH
@@ -53,9 +63,19 @@ fun SignaturePlacementScreen(
                     if (containerRatio > bitmapRatio) {
                         displayedHeight = containerH
                         displayedWidth = containerH * bitmapRatio
+                        imageOffsetX = (containerW - displayedWidth) / 2f
+                        imageOffsetY = 0f
                     } else {
                         displayedWidth = containerW
                         displayedHeight = containerW / bitmapRatio
+                        imageOffsetX = 0f
+                        imageOffsetY = (containerH - displayedHeight) / 2f
+                    }
+
+                    if (!initializedPosition) {
+                        offsetX = imageOffsetX + (displayedWidth * 0.25f)
+                        offsetY = imageOffsetY + (displayedHeight * 0.65f)
+                        initializedPosition = true
                     }
                 }
         ) {
@@ -70,23 +90,32 @@ fun SignaturePlacementScreen(
             Image(
                 bitmap = signatureBitmap.asImageBitmap(),
                 contentDescription = "Assinatura Arrastável",
-                contentScale = ContentScale.Fit, // Preserva todos os limites do desenho
+                contentScale = ContentScale.Fit,
                 modifier = Modifier
                     .offset { IntOffset(offsetX.roundToInt(), offsetY.roundToInt()) }
-                    .size(200.dp, 100.dp) // Proporção 2:1 idêntica à do Bitmap gerado (600x300)
-                    .pointerInput(Unit) {
+                    .width(sigWidthPx)
+                    .aspectRatio(sigAspectRatio)
+                    .pointerInput(imageOffsetX, imageOffsetY, displayedWidth, displayedHeight) {
                         detectDragGestures { change, dragAmount ->
                             change.consume()
-                            offsetX += dragAmount.x
-                            offsetY += dragAmount.y
+                            val minX = imageOffsetX
+                            val maxX = (imageOffsetX + displayedWidth - 40f).coerceAtLeast(minX)
+                            val minY = imageOffsetY
+                            val maxY = (imageOffsetY + displayedHeight - 40f).coerceAtLeast(minY)
+
+                            offsetX = (offsetX + dragAmount.x).coerceIn(minX, maxX)
+                            offsetY = (offsetY + dragAmount.y).coerceIn(minY, maxY)
                         }
                     }
-            )}
+            )
+        }
 
         // 3. Botão de confirmação
         Button(
             onClick = {
-                onConfirmPosition(offsetX, offsetY, displayedWidth, displayedHeight)
+                val relativeX = (offsetX - imageOffsetX).coerceAtLeast(0f)
+                val relativeY = (offsetY - imageOffsetY).coerceAtLeast(0f)
+                onConfirmPosition(relativeX, relativeY, displayedWidth, displayedHeight)
             },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -97,4 +126,3 @@ fun SignaturePlacementScreen(
         }
     }
 }
-

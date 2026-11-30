@@ -5,6 +5,7 @@ import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -29,14 +30,32 @@ fun DocumentCaptureScreen(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
         uri?.let {
-            val bitmap = if (Build.VERSION.SDK_INT < 28) {
-                @Suppress("DEPRECATION")
-                MediaStore.Images.Media.getBitmap(context.contentResolver, it)
-            } else {
-                val source = ImageDecoder.createSource(context.contentResolver, it)
-                ImageDecoder.decodeBitmap(source)
+            try {
+                val bitmap = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+                    @Suppress("DEPRECATION")
+                    MediaStore.Images.Media.getBitmap(context.contentResolver, it)
+                } else {
+                    val source = ImageDecoder.createSource(context.contentResolver, it)
+                    ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                        val maxDim = 2048
+                        if (info.size.width > maxDim || info.size.height > maxDim) {
+                            val ratio = maxOf(
+                                info.size.width / maxDim,
+                                info.size.height / maxDim
+                            )
+                            decoder.setTargetSampleSize(ratio.coerceAtLeast(1))
+                        }
+                    }
+                }
+                documentBitmap = bitmap
+            } catch (e: Exception) {
+                Toast.makeText(
+                    context,
+                    "Não foi possível carregar o documento: ${e.localizedMessage}",
+                    Toast.LENGTH_LONG
+                ).show()
             }
-            documentBitmap = bitmap
         }
     }
 
