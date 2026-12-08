@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
@@ -24,6 +25,8 @@ fun SignaturePlacementScreen(
     signatureBitmap: Bitmap,
     onConfirmPosition: (offsetX: Float, offsetY: Float, displayedWidth: Float, displayedHeight: Float) -> Unit
 ) {
+    val density = LocalDensity.current
+
     var displayedWidth by remember { mutableFloatStateOf(1f) }
     var displayedHeight by remember { mutableFloatStateOf(1f) }
     var imageOffsetX by remember { mutableFloatStateOf(0f) }
@@ -34,6 +37,7 @@ fun SignaturePlacementScreen(
     var initializedPosition by remember { mutableStateOf(false) }
 
     val sigWidthPx = 220.dp
+    val sigWidthInPixels = with(density) { sigWidthPx.toPx() }
     val sigAspectRatio = remember(signatureBitmap) {
         val w = signatureBitmap.width.coerceAtLeast(1).toFloat()
         val h = signatureBitmap.height.coerceAtLeast(1).toFloat()
@@ -76,6 +80,13 @@ fun SignaturePlacementScreen(
                         offsetX = imageOffsetX + (displayedWidth * 0.25f)
                         offsetY = imageOffsetY + (displayedHeight * 0.65f)
                         initializedPosition = true
+                    } else {
+                        val minX = imageOffsetX
+                        val maxX = (imageOffsetX + displayedWidth - sigWidthInPixels).coerceAtLeast(minX)
+                        val minY = imageOffsetY
+                        val maxY = (imageOffsetY + displayedHeight - 40f).coerceAtLeast(minY)
+                        offsetX = offsetX.coerceIn(minX, maxX)
+                        offsetY = offsetY.coerceIn(minY, maxY)
                     }
                 }
         ) {
@@ -113,8 +124,8 @@ fun SignaturePlacementScreen(
         // 3. Botão de confirmação
         Button(
             onClick = {
-                val relativeX = (offsetX - imageOffsetX).coerceAtLeast(0f)
-                val relativeY = (offsetY - imageOffsetY).coerceAtLeast(0f)
+                val relativeX = (offsetX - imageOffsetX).coerceIn(0f, displayedWidth)
+                val relativeY = (offsetY - imageOffsetY).coerceIn(0f, displayedHeight)
                 onConfirmPosition(relativeX, relativeY, displayedWidth, displayedHeight)
             },
             modifier = Modifier

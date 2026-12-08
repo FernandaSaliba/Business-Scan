@@ -23,6 +23,7 @@ import com.rodertech.businessscan.screens.CnpjSearchScreen
 import com.rodertech.businessscan.screens.HomeScreen
 import com.rodertech.businessscan.screens.LoginScreen
 import com.rodertech.businessscan.screens.OcrScreen
+import com.rodertech.businessscan.screens.OnboardingScreen
 import com.rodertech.businessscan.screens.PaymentScreen
 import com.rodertech.businessscan.screens.PremiumScreen
 import com.rodertech.businessscan.screens.SearchScreen
@@ -53,6 +54,7 @@ class MainActivity : ComponentActivity() {
                 val scope = rememberCoroutineScope()
                 val authManager = remember { AuthManager(context) }
                 val rememberMeState by userPreferences.rememberMeFlow.collectAsState(initial = false)
+                val hasSeenOnboarding by userPreferences.hasSeenOnboardingFlow.collectAsState(initial = true)
 
                 val isLoggedIn = rememberSaveable { mutableStateOf(false) }
                 val showSplash = rememberSaveable { mutableStateOf(true) }
@@ -73,6 +75,14 @@ class MainActivity : ComponentActivity() {
                     SplashScreen(onTimeout = {
                         showSplash.value = false
                     })
+                } else if (!hasSeenOnboarding) {
+                    OnboardingScreen(
+                        onFinishOnboarding = {
+                            scope.launch {
+                                userPreferences.setOnboardingSeen(true)
+                            }
+                        }
+                    )
                 } else if (!isLoggedIn.value) {
                     LoginScreen(
                         webClientId = googleWebClientId,

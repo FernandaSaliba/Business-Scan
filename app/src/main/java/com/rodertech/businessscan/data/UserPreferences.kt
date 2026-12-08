@@ -6,7 +6,6 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private val Context.dataStore by preferencesDataStore(name = "user_prefs")
@@ -17,6 +16,7 @@ class UserPreferences(private val context: Context) {
         private val REMEMBER_ME = booleanPreferencesKey("remember_me")
         private val USER_EMAIL = stringPreferencesKey("user_email")
         private val IS_PREMIUM = booleanPreferencesKey("is_premium") // 👈 Adicionado
+        private val HAS_SEEN_ONBOARDING = booleanPreferencesKey("has_seen_onboarding")
     }
 
     // Flow para observar o estado do checkbox "Lembrar-me"
@@ -24,14 +24,14 @@ class UserPreferences(private val context: Context) {
         prefs[REMEMBER_ME] ?: false
     }
 
-    // Flow para observar o e-mail salvo
-    val savedEmailFlow: Flow<String> = context.dataStore.data.map { prefs ->
-        prefs[USER_EMAIL] ?: ""
-    }
-
     // 🟢 Flow para observar o status Premium em tempo real
     val isPremiumFlow: Flow<Boolean> = context.dataStore.data.map { prefs ->
         prefs[IS_PREMIUM] ?: false
+    }
+
+    // Flow para observar se o usuário já concluiu ou pulou o tour guiado
+    val hasSeenOnboardingFlow: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[HAS_SEEN_ONBOARDING] ?: false
     }
 
     // Salva ou remove o e-mail dependendo da escolha do usuário
@@ -53,16 +53,17 @@ class UserPreferences(private val context: Context) {
         }
     }
 
+    // Marca o tour guiado como concluído ou pendente
+    suspend fun setOnboardingSeen(seen: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[HAS_SEEN_ONBOARDING] = seen
+        }
+    }
+
     // Limpa todas as preferências registradas (útil para botão de Logout)
     suspend fun clearSession() {
         context.dataStore.edit { prefs ->
             prefs.clear()
         }
-    }
-
-    // Leitura síncrona/direta do e-mail salvo (útil para preenchimento no arranque do app)
-    suspend fun getSavedEmail(): String {
-        val prefs = context.dataStore.data.first()
-        return if (prefs[REMEMBER_ME] == true) prefs[USER_EMAIL] ?: "" else ""
     }
 }

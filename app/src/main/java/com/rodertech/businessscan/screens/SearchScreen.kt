@@ -1,5 +1,7 @@
 package com.rodertech.businessscan.screens
 
+import android.app.Activity
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -42,6 +44,7 @@ fun SearchScreen(
     searchViewModel: SearchViewModel = viewModel()
 ) {
     val context = LocalContext.current
+    val activity = context as? Activity
     val userPreferences = remember { UserPreferences(context) }
 
     // Leitura correta do fluxo ou estado premium do UserPreferences
@@ -50,6 +53,11 @@ fun SearchScreen(
     val rewardedManager = remember { RewardedAdManager(context) }
 
     var showUnlockDialogFor by remember { mutableStateOf<String?>(null) }
+    var showExitDialog by remember { mutableStateOf(false) }
+
+    BackHandler(enabled = true) {
+        showExitDialog = true
+    }
 
     LaunchedEffect(Unit) {
         rewardedManager.loadAd()
@@ -470,6 +478,43 @@ fun SearchScreen(
                     Spacer(modifier = Modifier.height(16.dp))
                 }
             }
+        }
+
+        if (showExitDialog) {
+            AlertDialog(
+                onDismissRequest = { showExitDialog = false },
+                containerColor = cardBackgroundColor,
+                title = {
+                    Text(
+                        text = "Sair do aplicativo",
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                text = {
+                    Text(
+                        text = "Você deseja sair do aplicativo?",
+                        color = Color.LightGray
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            showExitDialog = false
+                            activity?.finish()
+                        }
+                    ) {
+                        Text("Sair", color = goldColor, fontWeight = FontWeight.Bold)
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = { showExitDialog = false }
+                    ) {
+                        Text("Cancelar", color = Color.LightGray)
+                    }
+                }
+            )
         }
 
         if (showUnlockDialogFor != null) {

@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -239,6 +240,52 @@ fun SettingsScreen(
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 color = goldColor
+            )
+
+            SettingsItemCard(
+                icon = Icons.Default.Star,
+                iconTint = goldColor,
+                title = "Avalie seu aplicativo",
+                subtitle = "Deixe sua avaliação na Google Play Store",
+                cardBackgroundColor = cardBackgroundColor,
+                onClick = {
+                    val packageName = context.packageName
+                    val marketIntent = Intent(Intent.ACTION_VIEW, "market://details?id=$packageName".toUri())
+                    val webIntent = Intent(
+                        Intent.ACTION_VIEW,
+                        "https://play.google.com/store/apps/details?id=$packageName".toUri()
+                    )
+                    try {
+                        context.startActivity(marketIntent)
+                    } catch (_: Exception) {
+                        try {
+                            context.startActivity(webIntent)
+                        } catch (_: Exception) {
+                            Toast.makeText(context, "Não foi possível abrir a loja de aplicativos.", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            )
+
+            SettingsItemCard(
+                icon = Icons.Default.Share,
+                iconTint = Color(0xFF9B59B6),
+                title = "Compartilhar aplicativo",
+                subtitle = "Indique o BusinessScan para outras pessoas",
+                cardBackgroundColor = cardBackgroundColor,
+                onClick = {
+                    val shareUrl = "https://play.google.com/store/apps/details?id=${context.packageName}"
+                    val shareText = "Conheça o BusinessScan para consulta empresarial, OCR e assinatura digital de documentos: $shareUrl"
+                    val intent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, shareText)
+                    }
+                    try {
+                        context.startActivity(Intent.createChooser(intent, "Compartilhar BusinessScan"))
+                    } catch (_: Exception) {
+                        Toast.makeText(context, "Não foi possível compartilhar o aplicativo.", Toast.LENGTH_SHORT).show()
+                    }
+                }
             )
 
             SettingsItemCard(
