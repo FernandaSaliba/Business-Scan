@@ -40,16 +40,26 @@ fun PremiumScreen(
 
     val userPreferences = remember { UserPreferences(context) }
     val scope = rememberCoroutineScope()
+    val isAlreadyPremium by userPreferences.isPremiumFlow.collectAsState(initial = false)
 
     val billingManager = remember {
         BillingManager(context) { isSubscribed: Boolean ->
+            scope.launch {
+                userPreferences.setPremiumStatus(isSubscribed)
+            }
             if (isSubscribed) {
-                scope.launch {
-                    userPreferences.setPremiumStatus(true)
-                }
-                Toast.makeText(context, "🎉 Assinatura Pro ativada com sucesso!", Toast.LENGTH_LONG).show()
                 onSubscribeSuccess()
             }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        billingManager.checkActiveSubscriptions()
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            billingManager.endConnection()
         }
     }
 
@@ -119,7 +129,10 @@ fun PremiumScreen(
             Spacer(modifier = Modifier.height(28.dp))
             Button(
                 onClick = {
-                    if (activity != null) {
+                    if (isAlreadyPremium) {
+                        Toast.makeText(context, "Você já possui o BusinessScan Pro ativo!", Toast.LENGTH_SHORT).show()
+                        onSubscribeSuccess()
+                    } else if (activity != null) {
                         isLoading = true
                         billingManager.launchPurchaseFlow(activity, planoSelecionado)
                         android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ isLoading = false }, 2000)
@@ -132,7 +145,12 @@ fun PremiumScreen(
                 modifier = Modifier.fillMaxWidth().height(54.dp).background(brush = Brush.horizontalGradient(colors = listOf(Color(0xFFD97706), Color(0xFFB45309))), shape = RoundedCornerShape(14.dp))
             ) {
                 if (isLoading) CircularProgressIndicator(color = Color.White, modifier = Modifier.size(24.dp))
-                else Text(text = "ASSINAR AGORA", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color.White)
+                else Text(
+                    text = if (isAlreadyPremium) "PLANO PRO JÁ ATIVO" else "ASSINAR AGORA",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                    color = Color.White
+                )
             }
         }
     }

@@ -2,7 +2,6 @@ package com.rodertech.businessscan.util
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.content.res.Resources
 import androidx.core.graphics.scale
 
 object DocumentStamper {
@@ -13,7 +12,8 @@ object DocumentStamper {
         screenOffsetX: Float,
         screenOffsetY: Float,
         displayedWidth: Float,
-        displayedHeight: Float
+        displayedHeight: Float,
+        signatureVisualWidthPx: Float? = null
     ): Bitmap {
         val resultBitmap = documentBitmap.copy(Bitmap.Config.ARGB_8888, true)
         val canvas = Canvas(resultBitmap)
@@ -21,21 +21,30 @@ object DocumentStamper {
         val safeDisplayedWidth = displayedWidth.coerceAtLeast(1f)
         val safeDisplayedHeight = displayedHeight.coerceAtLeast(1f)
 
-        // Calcula a proporção entre a imagem real de alta resolução e o tamanho exibido na tela
+        // Proporção entre o bitmap real do documento e a área exata exibida na tela
         val scaleX = documentBitmap.width.toFloat() / safeDisplayedWidth
         val scaleY = documentBitmap.height.toFloat() / safeDisplayedHeight
 
-        // Redimensiona a assinatura proporcionalmente à largura visual (220dp) e ao documento real
-        val density = Resources.getSystem().displayMetrics.density
-        val visualSignatureWidthPx = 220f * density
-        val targetSignatureWidth = (visualSignatureWidthPx * scaleX).toInt().coerceAtLeast(1)
-        val safeSigWidth = signatureBitmap.width.coerceAtLeast(1).toFloat()
-        val ratio = targetSignatureWidth.toFloat() / safeSigWidth
-        val targetSignatureHeight = (signatureBitmap.height * ratio).toInt().coerceAtLeast(1)
+        // Usa a mesma largura visual em pixels renderizada na tela (ou fallback pela densidade do sistema)
+        val visualSignatureWidthPx = signatureVisualWidthPx
+            ?: (220f * android.content.res.Resources.getSystem().displayMetrics.density)
 
-        // Mapeia a posição da tela para a coordenada real mantendo dentro dos limites do documento
+        val targetSignatureWidth = (visualSignatureWidthPx * scaleX)
+            .toInt()
+            .coerceIn(1, documentBitmap.width.coerceAtLeast(1))
+
+        // Mesma proporção de aspecto usada na SignaturePlacementScreen
+        val safeSigWidth = signatureBitmap.width.coerceAtLeast(1).toFloat()
+        val safeSigHeight = signatureBitmap.height.coerceAtLeast(1).toFloat()
+        val clampedAspectRatio = (safeSigWidth / safeSigHeight).coerceIn(0.5f, 4f)
+
+        val targetSignatureHeight = (targetSignatureWidth / clampedAspectRatio)
+            .toInt()
+            .coerceIn(1, documentBitmap.height.coerceAtLeast(1))
+
         val maxRealX = (documentBitmap.width - targetSignatureWidth).coerceAtLeast(0).toFloat()
         val maxRealY = (documentBitmap.height - targetSignatureHeight).coerceAtLeast(0).toFloat()
+
         val realX = (screenOffsetX * scaleX).coerceIn(0f, maxRealX)
         val realY = (screenOffsetY * scaleY).coerceIn(0f, maxRealY)
 
@@ -45,7 +54,6 @@ object DocumentStamper {
             filter = true
         )
 
-        // Carimba a assinatura no Canvas
         canvas.drawBitmap(scaledSignature, realX, realY, null)
 
         return resultBitmap

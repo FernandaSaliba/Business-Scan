@@ -2,6 +2,7 @@ package com.rodertech.businessscan.screens
 
 import android.content.Intent
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -18,6 +19,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
+
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
@@ -53,12 +55,17 @@ fun SettingsScreen(
     val isPremium by userPreferences.isPremiumFlow.collectAsState(initial = false)
 
     var showDeleteDialog by remember { mutableStateOf(false) }
+    var showBackConfirmDialog by remember { mutableStateOf(false) }
 
     val backgroundColor = Color(0xFF1B1F38)
     val cardBackgroundColor = Color(0xFF282D4F)
     val goldColor = Color(0xFFFFC107)
     val orangeButtonColor = Color(0xFFE67E22)
     val currentUserEmail = authManager.getCurrentUser()?.email ?: "Usuário Conectado"
+
+    BackHandler(enabled = true) {
+        showBackConfirmDialog = true
+    }
 
     Scaffold(
         topBar = {
@@ -361,6 +368,44 @@ fun SettingsScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
         }
+    }
+
+    // Diálogo de Confirmação ao pressionar Voltar
+    if (showBackConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { showBackConfirmDialog = false },
+            containerColor = cardBackgroundColor,
+            title = {
+                Text(
+                    text = "Confirmar saída",
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = "Deseja realmente voltar das configurações?",
+                    color = Color.LightGray
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showBackConfirmDialog = false
+                        onBackClick()
+                    }
+                ) {
+                    Text("Confirmar", color = goldColor, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showBackConfirmDialog = false }
+                ) {
+                    Text("Cancelar", color = Color.LightGray)
+                }
+            }
+        )
     }
 
     // Diálogo de Confirmação de Exclusão

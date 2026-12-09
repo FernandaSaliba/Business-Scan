@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -13,7 +14,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.core.content.FileProvider
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.google.android.gms.ads.MobileAds
 import com.rodertech.businessscan.auth.AuthManager
 import com.rodertech.businessscan.data.UserPreferences
@@ -28,16 +33,20 @@ import com.rodertech.businessscan.screens.PaymentScreen
 import com.rodertech.businessscan.screens.PremiumScreen
 import com.rodertech.businessscan.screens.SearchScreen
 import com.rodertech.businessscan.screens.SettingsScreen
+import androidx.compose.ui.unit.dp
 import com.rodertech.businessscan.screens.SignatureCaptureScreen
 import com.rodertech.businessscan.screens.SignaturePlacementScreen
 import com.rodertech.businessscan.screens.SplashScreen
 import com.rodertech.businessscan.ui.theme.BusinessScanTheme
+import com.rodertech.businessscan.util.BillingManager
 import com.rodertech.businessscan.util.DocumentStamper
 import kotlinx.coroutines.launch
 import java.io.File
 import java.io.FileOutputStream
 
 class MainActivity : ComponentActivity() {
+
+    private var billingManagerRef: BillingManager? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -51,10 +60,20 @@ class MainActivity : ComponentActivity() {
         setContent {
             BusinessScanTheme {
                 val context = LocalContext.current
+                val density = LocalDensity.current
+                val lifecycleOwner = LocalLifecycleOwner.current
                 val scope = rememberCoroutineScope()
                 val authManager = remember { AuthManager(context) }
                 val rememberMeState by userPreferences.rememberMeFlow.collectAsState(initial = false)
                 val hasSeenOnboarding by userPreferences.hasSeenOnboardingFlow.collectAsState(initial = true)
+
+                val billingManager = remember {
+                    BillingManager(applicationContext) { isSubscribed ->
+                        scope.launch {
+                            userPreferences.setPremiumStatus(isSubscribed)
+                        }
+                    }.also { billingManagerRef = it }
+                }
 
                 val isLoggedIn = rememberSaveable { mutableStateOf(false) }
                 val showSplash = rememberSaveable { mutableStateOf(true) }
@@ -68,6 +87,23 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(rememberMeState) {
                     if (rememberMeState || authManager.getCurrentUser() != null) {
                         isLoggedIn.value = true
+                    }
+                    billingManager.startConnection {
+                        billingManager.checkActiveSubscriptions()
+                    }
+                }
+
+                DisposableEffect(lifecycleOwner) {
+                    val observer = LifecycleEventObserver { _, event ->
+                        if (event == Lifecycle.Event.ON_RESUME) {
+                            billingManager.startConnection {
+                                billingManager.checkActiveSubscriptions()
+                            }
+                        }
+                    }
+                    lifecycleOwner.lifecycle.addObserver(observer)
+                    onDispose {
+                        lifecycleOwner.lifecycle.removeObserver(observer)
                     }
                 }
 
@@ -90,6 +126,9 @@ class MainActivity : ComponentActivity() {
                             scope.launch {
                                 userPreferences.saveUserSession(rememberUser, email)
                                 isLoggedIn.value = true
+                                billingManager.startConnection {
+                                    billingManager.checkActiveSubscriptions()
+                                }
                             }
                         }
                     )
@@ -118,13 +157,15 @@ class MainActivity : ComponentActivity() {
                                     documentBitmap = doc,
                                     signatureBitmap = sig,
                                     onConfirmPosition = { offsetX, offsetY, width, height ->
+                                        val visualSigWidthPx = with(density) { 220.dp.toPx() }
                                         val signedBitmap = DocumentStamper.stampSignature(
                                             documentBitmap = doc,
                                             signatureBitmap = sig,
                                             screenOffsetX = offsetX,
                                             screenOffsetY = offsetY,
                                             displayedWidth = width,
-                                            displayedHeight = height
+                                            displayedHeight = height,
+                                            signatureVisualWidthPx = visualSigWidthPx
                                         )
 
                                         val documentId = "doc_" + System.currentTimeMillis()
@@ -245,5 +286,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onDestroy() {
+        billingManagerRef?.endConnection()
+        billingManagerRef = null
+        super.onDestroy()
     }
 }

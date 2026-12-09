@@ -12,10 +12,10 @@ android {
     defaultConfig {
         applicationId = "com.rodertech.businessscan"
         minSdk = 24
-        targetSdk = 36
+        targetSdk = 34
 
-        versionCode = 20
-        versionName = "2.9"
+        versionCode = 23
+        versionName = "3.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

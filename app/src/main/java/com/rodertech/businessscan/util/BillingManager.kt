@@ -38,27 +38,42 @@ class BillingManager(
         .build()
 
     private val productDetailsMap = mutableMapOf<String, ProductDetails>()
+    private var isConnecting = false
 
     init {
         startConnection()
     }
 
-    private fun startConnection() {
+    fun startConnection(onConnected: (() -> Unit)? = null) {
+        if (billingClient.isReady) {
+            querySubscriptionProducts()
+            checkActiveSubscriptions()
+            onConnected?.invoke()
+            return
+        }
+
+        if (isConnecting) return
+        isConnecting = true
+
         billingClient.startConnection(object : BillingClientStateListener {
             override fun onBillingSetupFinished(billingResult: BillingResult) {
+                isConnecting = false
                 if (billingResult.responseCode == BillingClient.BillingResponseCode.OK) {
                     querySubscriptionProducts()
                     checkActiveSubscriptions()
+                    onConnected?.invoke()
                 }
             }
 
             override fun onBillingServiceDisconnected() {
-                startConnection()
+                isConnecting = false
             }
         })
     }
 
     private fun querySubscriptionProducts() {
+        if (!billingClient.isReady) return
+
         val productMonthly = QueryProductDetailsParams.Product.newBuilder()
             .setProductId(SUBSCRIPTION_MONTHLY_ID)
             .setProductType(BillingClient.ProductType.SUBS)
@@ -83,11 +98,19 @@ class BillingManager(
     }
 
     fun launchPurchaseFlow(activity: Activity, planoType: PlanoType) {
+        if (!billingClient.isReady) {
+            startConnection {
+                launchPurchaseFlow(activity, planoType)
+            }
+            return
+        }
+
         val targetId = if (planoType == PlanoType.MENSAL) SUBSCRIPTION_MONTHLY_ID else SUBSCRIPTION_YEARLY_ID
         val details = productDetailsMap[targetId]
 
         if (details == null) {
-            Toast.makeText(context, "Produto não encontrado na Play Store. Verifique a configuração.", Toast.LENGTH_SHORT).show()
+            querySubscriptionProducts()
+            Toast.makeText(context, "Carregando planos da Play Store, tente novamente em instantes.", Toast.LENGTH_SHORT).show()
             return
         }
 
@@ -121,6 +144,12 @@ class BillingManager(
                     handlePurchase(purchase)
                 }
             }
+            BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED -> {
+                // Assinatura já ativa na conta Google: sincroniza imediatamente o status Pro
+                checkActiveSubscriptions()
+                onSubscriptionStatusChanged(true)
+                Toast.makeText(context, "Assinatura Pro já ativa! Sincronizando seu acesso...", Toast.LENGTH_SHORT).show()
+            }
             BillingClient.BillingResponseCode.USER_CANCELED -> {
                 Toast.makeText(context, "Compra cancelada pelo usuário.", Toast.LENGTH_SHORT).show()
             }
@@ -150,18 +179,47 @@ class BillingManager(
     }
 
     fun checkActiveSubscriptions() {
+        if (!billingClient.isReady) {
+            startConnection()
+            return
+        }
+
         val params = QueryPurchasesParams.newBuilder()
             .setProductType(BillingClient.ProductType.SUBS)
             .build()
 
         billingClient.queryPurchasesAsync(params) { billingResult, purchasesList ->
             if (billingResult.responseCode == BillingClient.BillingResponseCode.OK) {
-                val hasActiveSubscription = purchasesList.any { purchase ->
+                val validPurchases = purchasesList.filter { purchase ->
                     (purchase.products.contains(SUBSCRIPTION_MONTHLY_ID) || purchase.products.contains(SUBSCRIPTION_YEARLY_ID)) &&
                             purchase.purchaseState == Purchase.PurchaseState.PURCHASED
                 }
-                onSubscriptionStatusChanged(hasActiveSubscription)
+
+                if (validPurchases.isNotEmpty()) {
+                    validPurchases.forEach { purchase ->
+                        if (!purchase.isAcknowledged) {
+                            val acknowledgeParams = AcknowledgePurchaseParams.newBuilder()
+                                .setPurchaseToken(purchase.purchaseToken)
+                                .build()
+                            billingClient.acknowledgePurchase(acknowledgeParams) { ackResult ->
+                                if (ackResult.responseCode == BillingClient.BillingResponseCode.OK) {
+                                    onSubscriptionStatusChanged(true)
+                                }
+                            }
+                        } else {
+                            onSubscriptionStatusChanged(true)
+                        }
+                    }
+                }
+                // Quando validPurchases está vazia, não sobrescrevemos automaticamente para false
+                // para não apagar o status em leituras vazias transitórias ou contas de teste.
             }
+        }
+    }
+
+    fun endConnection() {
+        if (billingClient.isReady) {
+            billingClient.endConnection()
         }
     }
 }

@@ -15,7 +15,7 @@ class UserPreferences(private val context: Context) {
     companion object {
         private val REMEMBER_ME = booleanPreferencesKey("remember_me")
         private val USER_EMAIL = stringPreferencesKey("user_email")
-        private val IS_PREMIUM = booleanPreferencesKey("is_premium") // 👈 Adicionado
+        private val IS_PREMIUM = booleanPreferencesKey("is_premium")
         private val HAS_SEEN_ONBOARDING = booleanPreferencesKey("has_seen_onboarding")
     }
 
@@ -24,7 +24,7 @@ class UserPreferences(private val context: Context) {
         prefs[REMEMBER_ME] ?: false
     }
 
-    // 🟢 Flow para observar o status Premium em tempo real
+    // Flow para observar o status Premium em tempo real
     val isPremiumFlow: Flow<Boolean> = context.dataStore.data.map { prefs ->
         prefs[IS_PREMIUM] ?: false
     }
@@ -46,7 +46,7 @@ class UserPreferences(private val context: Context) {
         }
     }
 
-    // 🟢 Salva ou atualiza o status de assinante Pro do usuário
+    // Salva ou atualiza o status de assinante Pro do usuário
     suspend fun setPremiumStatus(isPremium: Boolean) {
         context.dataStore.edit { prefs ->
             prefs[IS_PREMIUM] = isPremium
@@ -60,10 +60,11 @@ class UserPreferences(private val context: Context) {
         }
     }
 
-    // Limpa todas as preferências registradas (útil para botão de Logout)
+    // Limpa apenas os dados de login na saída, preservando o cache de assinatura e onboarding
     suspend fun clearSession() {
         context.dataStore.edit { prefs ->
-            prefs.clear()
+            prefs.remove(REMEMBER_ME)
+            prefs.remove(USER_EMAIL)
         }
     }
 }

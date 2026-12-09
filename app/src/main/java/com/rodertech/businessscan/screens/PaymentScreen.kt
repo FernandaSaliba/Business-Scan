@@ -1,5 +1,7 @@
 package com.rodertech.businessscan.screens
 
+import android.app.Activity
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -9,10 +11,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.rodertech.businessscan.data.UserPreferences
 import com.rodertech.businessscan.model.Business
+import com.rodertech.businessscan.util.BillingManager
+import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -22,7 +28,33 @@ fun PaymentScreen(
     empresaDetalhada: Business? = null,
     onBack: () -> Unit = {}
 ) {
+    val context = LocalContext.current
+    val activity = context as? Activity
+    val userPreferences = remember { UserPreferences(context) }
+    val scope = rememberCoroutineScope()
     val scrollState = rememberScrollState()
+    val isAlreadyPremium by userPreferences.isPremiumFlow.collectAsState(initial = false)
+
+    val billingManager = remember {
+        BillingManager(context) { isSubscribed ->
+            scope.launch {
+                userPreferences.setPremiumStatus(isSubscribed)
+            }
+            if (isSubscribed) {
+                onBack()
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        billingManager.checkActiveSubscriptions()
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            billingManager.endConnection()
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -164,10 +196,17 @@ fun PaymentScreen(
                 Spacer(modifier = Modifier.height(16.dp))
 
                 Button(
-                    onClick = { /* Lógica de checkout/pagamento com o id "2annual-plan" */ },
+                    onClick = {
+                        if (isAlreadyPremium) {
+                            Toast.makeText(context, "Seu Plano Pro já está ativo!", Toast.LENGTH_SHORT).show()
+                            onBack()
+                        } else if (activity != null) {
+                            billingManager.launchPurchaseFlow(activity, PlanoType.ANUAL)
+                        }
+                    },
                     modifier = Modifier.fillMaxWidth().height(50.dp)
                 ) {
-                    Text("Assinar Agora e Liberar TUDO")
+                    Text(if (isAlreadyPremium) "Plano Pro Ativo" else "Assinar Agora e Liberar TUDO")
                 }
             }
         }

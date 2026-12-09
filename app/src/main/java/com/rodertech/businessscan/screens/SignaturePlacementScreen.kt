@@ -32,17 +32,18 @@ fun SignaturePlacementScreen(
     var imageOffsetX by remember { mutableFloatStateOf(0f) }
     var imageOffsetY by remember { mutableFloatStateOf(0f) }
 
-    var offsetX by remember { mutableFloatStateOf(100f) }
-    var offsetY by remember { mutableFloatStateOf(100f) }
+    var offsetX by remember { mutableFloatStateOf(0f) }
+    var offsetY by remember { mutableFloatStateOf(0f) }
     var initializedPosition by remember { mutableStateOf(false) }
 
-    val sigWidthPx = 220.dp
-    val sigWidthInPixels = with(density) { sigWidthPx.toPx() }
+    val sigWidthDp = 220.dp
+    val sigWidthInPixels = with(density) { sigWidthDp.toPx() }
     val sigAspectRatio = remember(signatureBitmap) {
         val w = signatureBitmap.width.coerceAtLeast(1).toFloat()
         val h = signatureBitmap.height.coerceAtLeast(1).toFloat()
         (w / h).coerceIn(0.5f, 4f)
     }
+    val sigHeightInPixels = sigWidthInPixels / sigAspectRatio
 
     Box(
         modifier = Modifier
@@ -50,7 +51,7 @@ fun SignaturePlacementScreen(
             .background(Color.DarkGray),
         contentAlignment = Alignment.Center
     ) {
-        // 1. Exibe o documento escaneado ao fundo com cálculo correto das dimensões e posição visíveis
+        // 1. Exibe o documento escaneado ao fundo com cálculo exato das dimensões e posição visíveis
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -76,15 +77,16 @@ fun SignaturePlacementScreen(
                         imageOffsetY = (containerH - displayedHeight) / 2f
                     }
 
+                    val minX = imageOffsetX
+                    val maxX = (imageOffsetX + displayedWidth - sigWidthInPixels).coerceAtLeast(minX)
+                    val minY = imageOffsetY
+                    val maxY = (imageOffsetY + displayedHeight - sigHeightInPixels).coerceAtLeast(minY)
+
                     if (!initializedPosition) {
-                        offsetX = imageOffsetX + (displayedWidth * 0.25f)
-                        offsetY = imageOffsetY + (displayedHeight * 0.65f)
+                        offsetX = (imageOffsetX + displayedWidth * 0.25f).coerceIn(minX, maxX)
+                        offsetY = (imageOffsetY + displayedHeight * 0.65f).coerceIn(minY, maxY)
                         initializedPosition = true
                     } else {
-                        val minX = imageOffsetX
-                        val maxX = (imageOffsetX + displayedWidth - sigWidthInPixels).coerceAtLeast(minX)
-                        val minY = imageOffsetY
-                        val maxY = (imageOffsetY + displayedHeight - 40f).coerceAtLeast(minY)
                         offsetX = offsetX.coerceIn(minX, maxX)
                         offsetY = offsetY.coerceIn(minY, maxY)
                     }
@@ -104,15 +106,15 @@ fun SignaturePlacementScreen(
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
                     .offset { IntOffset(offsetX.roundToInt(), offsetY.roundToInt()) }
-                    .width(sigWidthPx)
+                    .width(sigWidthDp)
                     .aspectRatio(sigAspectRatio)
-                    .pointerInput(imageOffsetX, imageOffsetY, displayedWidth, displayedHeight) {
+                    .pointerInput(imageOffsetX, imageOffsetY, displayedWidth, displayedHeight, sigWidthInPixels, sigHeightInPixels) {
                         detectDragGestures { change, dragAmount ->
                             change.consume()
                             val minX = imageOffsetX
-                            val maxX = (imageOffsetX + displayedWidth - 40f).coerceAtLeast(minX)
+                            val maxX = (imageOffsetX + displayedWidth - sigWidthInPixels).coerceAtLeast(minX)
                             val minY = imageOffsetY
-                            val maxY = (imageOffsetY + displayedHeight - 40f).coerceAtLeast(minY)
+                            val maxY = (imageOffsetY + displayedHeight - sigHeightInPixels).coerceAtLeast(minY)
 
                             offsetX = (offsetX + dragAmount.x).coerceIn(minX, maxX)
                             offsetY = (offsetY + dragAmount.y).coerceIn(minY, maxY)
@@ -124,8 +126,10 @@ fun SignaturePlacementScreen(
         // 3. Botão de confirmação
         Button(
             onClick = {
-                val relativeX = (offsetX - imageOffsetX).coerceIn(0f, displayedWidth)
-                val relativeY = (offsetY - imageOffsetY).coerceIn(0f, displayedHeight)
+                val maxRelX = (displayedWidth - sigWidthInPixels).coerceAtLeast(0f)
+                val maxRelY = (displayedHeight - sigHeightInPixels).coerceAtLeast(0f)
+                val relativeX = (offsetX - imageOffsetX).coerceIn(0f, maxRelX)
+                val relativeY = (offsetY - imageOffsetY).coerceIn(0f, maxRelY)
                 onConfirmPosition(relativeX, relativeY, displayedWidth, displayedHeight)
             },
             modifier = Modifier
