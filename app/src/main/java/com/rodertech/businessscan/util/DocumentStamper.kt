@@ -56,6 +56,10 @@ object DocumentStamper {
 
         canvas.drawBitmap(scaledSignature, realX, realY, null)
 
+        if (scaledSignature !== signatureBitmap && !scaledSignature.isRecycled) {
+            scaledSignature.recycle()
+        }
+
         return resultBitmap
     }
 }

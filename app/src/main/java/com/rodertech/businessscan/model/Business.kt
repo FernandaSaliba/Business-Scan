@@ -25,6 +25,9 @@ data class Business(
     @SerializedName("descricao_situacao_cadastral")
     val situacaoCadastral: String = "",
 
+    @SerializedName("data_situacao_cadastral")
+    val dataSituacaoCadastral: String = "",
+
     @SerializedName("cnae_fiscal_descricao")
     val cnae: String = "",
 

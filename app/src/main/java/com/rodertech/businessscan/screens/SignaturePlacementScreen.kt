@@ -27,6 +27,9 @@ fun SignaturePlacementScreen(
 ) {
     val density = LocalDensity.current
 
+    val documentImageBitmap = remember(documentBitmap) { documentBitmap.asImageBitmap() }
+    val signatureImageBitmap = remember(signatureBitmap) { signatureBitmap.asImageBitmap() }
+
     var displayedWidth by remember { mutableFloatStateOf(1f) }
     var displayedHeight by remember { mutableFloatStateOf(1f) }
     var imageOffsetX by remember { mutableFloatStateOf(0f) }
@@ -93,7 +96,7 @@ fun SignaturePlacementScreen(
                 }
         ) {
             Image(
-                bitmap = documentBitmap.asImageBitmap(),
+                bitmap = documentImageBitmap,
                 contentDescription = "Documento Escaneado",
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize()
@@ -101,7 +104,7 @@ fun SignaturePlacementScreen(
 
             // 2. Exibe a assinatura arrastável posicionada sobre o documento
             Image(
-                bitmap = signatureBitmap.asImageBitmap(),
+                bitmap = signatureImageBitmap,
                 contentDescription = "Assinatura Arrastável",
                 contentScale = ContentScale.Fit,
                 modifier = Modifier

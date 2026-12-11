@@ -346,7 +346,11 @@ private fun decodeSampledBitmapFromUri(
     }
 
     return if (!matrix.isIdentity) {
-        Bitmap.createBitmap(rawBitmap, 0, 0, rawBitmap.width, rawBitmap.height, matrix, true)
+        val rotatedBitmap = Bitmap.createBitmap(rawBitmap, 0, 0, rawBitmap.width, rawBitmap.height, matrix, true)
+        if (rotatedBitmap !== rawBitmap && !rawBitmap.isRecycled) {
+            rawBitmap.recycle()
+        }
+        rotatedBitmap
     } else {
         rawBitmap
     }
@@ -389,7 +393,11 @@ private fun generateBitmapFromPath(
         val cropWidth = (right - left).coerceAtLeast(1)
         val cropHeight = (bottom - top).coerceAtLeast(1)
 
-        return Bitmap.createBitmap(bitmap, left, top, cropWidth, cropHeight)
+        val croppedBitmap = Bitmap.createBitmap(bitmap, left, top, cropWidth, cropHeight)
+        if (croppedBitmap !== bitmap && !bitmap.isRecycled) {
+            bitmap.recycle()
+        }
+        return croppedBitmap
     }
 
     return bitmap

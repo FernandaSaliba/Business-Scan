@@ -54,6 +54,12 @@ fun OcrScreen(
     val context = LocalContext.current
     val ocrHelper = remember { OcrHelper() }
 
+    DisposableEffect(ocrHelper) {
+        onDispose {
+            ocrHelper.close()
+        }
+    }
+
     var capturedBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var extractedText by remember { mutableStateOf("Nenhum texto extraído ainda. Tire a foto ou escolha um documento da galeria.") }
     var searchQuery by remember { mutableStateOf("") }

@@ -22,4 +22,8 @@ class OcrHelper {
                 onError(exception)
             }
     }
+
+    fun close() {
+        runCatching { recognizer.close() }
+    }
 }

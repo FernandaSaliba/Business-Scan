@@ -16,12 +16,15 @@ import androidx.core.content.FileProvider
 import com.rodertech.businessscan.model.Business
 import java.io.File
 import java.io.FileOutputStream
-
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 
 object PdfGenerator {
 
     /**
-     * FUNÇÃO 1: Apenas o Relatório de CNPJ (Inalterada, sem mistura com assinatura)
+     * FUNÇÃO 1: Apenas o Relatório de CNPJ (Inalterada na estrutura, sem mistura com assinatura)
      */
     fun generateBusinessReportPdf(context: Context, business: Business?): File? {
         val pdfDocument = PdfDocument()
@@ -47,6 +50,11 @@ object PdfGenerator {
             color = Color.parseColor("#0F172A")
             textSize = 11f
             isFakeBoldText = true
+        }
+
+        val metaPaint = Paint().apply {
+            color = Color.parseColor("#64748B")
+            textSize = 10f
         }
 
         val linePaint = Paint().apply {
@@ -87,8 +95,15 @@ object PdfGenerator {
             checkAndCreateNewPage(20f)
             canvas.drawText("Situação Cadastral:", 40f, y, sectionPaint)
             val statusText = business.situacaoCadastral.ifEmpty { "INATIVA" }
-            canvas.drawText(statusText, 170f, y, bodyPaint)
+            canvas.drawText(statusText, 175f, y, bodyPaint)
             y += 20f
+
+            checkAndCreateNewPage(18f)
+            val sdf = SimpleDateFormat("dd/MM/yyyy 'às' HH:mm", Locale.forLanguageTag("pt-BR"))
+            sdf.timeZone = TimeZone.getTimeZone("America/Sao_Paulo")
+            val ultimaConsulta = sdf.format(Date())
+            canvas.drawText("Última consulta: $ultimaConsulta", 40f, y, metaPaint)
+            y += 22f
 
             if (business.cnae.isNotEmpty()) {
                 checkAndCreateNewPage(40f)
@@ -100,12 +115,12 @@ object PdfGenerator {
 
             checkAndCreateNewPage(20f)
             canvas.drawText("Capital Social:", 40f, y, sectionPaint)
-            canvas.drawText(business.capitalSocialFormatado, 170f, y, bodyPaint)
+            canvas.drawText(business.capitalSocialFormatado, 175f, y, bodyPaint)
             y += 20f
 
             checkAndCreateNewPage(20f)
             canvas.drawText("Porte Estimado:", 40f, y, sectionPaint)
-            canvas.drawText(business.estimativaFaturamento, 170f, y, bodyPaint)
+            canvas.drawText(business.estimativaFaturamento, 175f, y, bodyPaint)
             y += 20f
 
             if (business.endereco.isNotEmpty()) {

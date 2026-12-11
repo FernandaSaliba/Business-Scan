@@ -1,24 +1,21 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-
-# --- Configurações Básicas (Mantém anotações e assinaturas para Gson/Retrofit/Room) ---
+# --- Configurações Básicas (Mantém anotações e assinaturas para Gson/Retrofit/Room/Firestore) ---
 -keepattributes Signature
 -keepattributes *Annotation*
 -keepattributes EnclosingMethod
 -keepattributes InnerClasses
 
-# --- Proteção dos Modelos de Dados, API de CNPJ (Retrofit/Gson), Room e Firebase ---
+# --- Modelos de Dados (Gson / Firestore) ---
 -keep class com.rodertech.businessscan.model.** { *; }
--keep class com.rodertech.businessscan.network.** { *; }
--keep class com.rodertech.businessscan.data.** { *; }
--keep class com.rodertech.businessscan.repository.** { *; }
 -keep class com.google.gson.reflect.TypeToken { *; }
 -keep class * extends com.google.gson.reflect.TypeToken
 -keepclassmembers class * {
     @com.google.gson.annotations.SerializedName <fields>;
     @com.google.firebase.firestore.PropertyName <fields>;
 }
+
+# --- Room Database ---
+-keep class * extends androidx.room.RoomDatabase { *; }
+-dontwarn androidx.room.paging.**
 
 # --- Google Play Billing ---
 -keep class com.android.vending.billing.** { *; }

@@ -35,6 +35,10 @@ import com.rodertech.businessscan.util.RewardedAdManager
 import com.rodertech.businessscan.viewmodel.SearchUiState
 import com.rodertech.businessscan.viewmodel.SearchViewModel
 import com.rodertech.businessscan.data.UserPreferences
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 
 class CnpjVisualTransformation : VisualTransformation {
     override fun filter(text: AnnotatedString): TransformedText {
@@ -273,6 +277,11 @@ fun CnpjSearchScreen(
                     val business = state.business
                     val isAtiva = business.situacaoCadastral.equals("ATIVA", ignoreCase = true)
                     val statusColor = if (isAtiva) Color(0xFF2ECC71) else Color(0xFFE74C3C)
+                    val ultimaConsultaFormatada = remember(business.cnpj) {
+                        val sdf = SimpleDateFormat("dd/MM/yyyy 'às' HH:mm", Locale.forLanguageTag("pt-BR"))
+                        sdf.timeZone = TimeZone.getTimeZone("America/Sao_Paulo")
+                        sdf.format(Date())
+                    }
 
                     Card(
                         shape = RoundedCornerShape(16.dp),
@@ -296,6 +305,13 @@ fun CnpjSearchScreen(
                                     fontSize = 13.sp
                                 )
                             }
+
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "Última consulta: $ultimaConsultaFormatada",
+                                color = Color.Gray,
+                                fontSize = 11.sp
+                            )
 
                             if (isPremium || isConsultUnlockedByAd) {
                                 if (!isPremium) {
